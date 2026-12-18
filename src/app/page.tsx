@@ -1,44 +1,10 @@
 
 import { Suspense } from "react";
-
-import Navbar, {
-    GenerationOption,
-    NavbarProps,
-} from "@/app/components/Navbar";
-
-import PokemonGrid, {
-    PokemonGridProps,
-} from "@/app/components/PokemonGrid";
-
-import ErrorBanner, {
-    ErrorBannerProps,
-} from "@/app/components/ErrorBanner";
-
-import SortBar, {
-    SortBarProps,
-} from "@/app/components/SortBar";
-
-import FilterBar, {
-    FilterBarProps,
-} from "@/app/components/FilterBar";
-
-import {
-    getPokemonsByLimit,
-    getPokemonsByType,
-} from "@/services/pokemonService";
-
+import Navbar, { GenerationOption, NavbarProps } from "@/app/components/Navbar";
+import PokemonGrid, { PokemonGridProps } from "@/app/components/PokemonGrid";
+import ErrorBanner, { ErrorBannerProps } from "@/app/components/ErrorBanner";
+import { getPokemonsByLimit } from "@/services/pokemonService";
 import { getErrorCatalog } from "@/services/errorService";
-
-import {
-    resolveSortConfig,
-} from "@/services/sortService";
-
-import {
-    extractFilterOptions,
-    filterPokemons,
-    resolveFilterConfig,
-    FilterSearchParams,
-} from "@/services/filterService";
 
 const DEFAULT_LIMIT = 9;
 
@@ -62,7 +28,11 @@ type HomeSearchParams = FilterSearchParams & {
 };
 
 interface HomePageProps {
-    searchParams: Promise<HomeSearchParams>;
+    searchParams: Promise<{
+        q?: string;
+        limit?: string;
+        offset?: string;
+    }>;
 }
 
 async function HomeContent({ searchParams }: HomePageProps) {
@@ -88,11 +58,7 @@ async function HomeContent({ searchParams }: HomePageProps) {
     const errorCatalog = await getErrorCatalog();
 
     let errorMessage: string | null = null;
-
-    let result: Awaited<ReturnType<typeof getPokemonsByLimit>> = {
-        pokemons: [],
-        nextUrl: null,
-    };
+    let result = { pokemons: [] as Awaited<ReturnType<typeof getPokemonsByLimit>>["pokemons"], nextUrl: null as string | null };
 
     try {
         if (filterConfig.type) {
@@ -123,60 +89,10 @@ async function HomeContent({ searchParams }: HomePageProps) {
 
     const filterOptions = extractFilterOptions(result.pokemons);
 
-    const filteredPokemons = filterPokemons(
-        result.pokemons,
-        filterConfig
-    );
-
-    const sortedPokemons = sortConfig
-        ? [...filteredPokemons].sort((a, b) => {
-            if (sortConfig.field === "name") {
-                const direction = sortConfig.order === "asc" ? 1 : -1;
-                return a.name.localeCompare(b.name) * direction;
-            }
-
-            if (sortConfig.field === "id") {
-                const idA = Number(a.id.replace("#", "")) || 0;
-                const idB = Number(b.id.replace("#", "")) || 0;
-                const direction = sortConfig.order === "asc" ? 1 : -1;
-                return (idA - idB) * direction;
-            }
-
-            const direction = sortConfig.order === "asc" ? 1 : -1;
-
-            return (
-                (a.stats[sortConfig.field] - b.stats[sortConfig.field]) *
-                direction
-            );
-        })
-        : filteredPokemons;
-
-    const nextOffset = offset + DEFAULT_LIMIT;
-
-    const hasMore =
-        result.nextUrl !== null &&
-        (scopeEnd === null || nextOffset < scopeEnd);
-
-    let nextPageUrl: string | null = null;
-
-    if (hasMore) {
-        const nextParams = new URLSearchParams();
-
-        Object.entries(params).forEach(([key, value]) => {
-            if (value !== undefined && value !== "") {
-                nextParams.set(key, value);
-            }
-        });
-
-        nextParams.set("limit", String(DEFAULT_LIMIT));
-        nextParams.set("offset", String(nextOffset));
-
-        if (scopeEnd !== null) {
-            nextParams.set("scopeEnd", String(scopeEnd));
-        }
-
-        nextPageUrl = `/api/pokemons?${nextParams.toString()}`;
-    }
+    const loadMoreHref =
+        !searchQuery && result.nextUrl
+            ? `/?limit=${limit + DEFAULT_LIMIT}&offset=${offset}`
+            : null;
 
     const propsForNavbar: NavbarProps = {
         searchQuery,
@@ -187,26 +103,8 @@ async function HomeContent({ searchParams }: HomePageProps) {
         message: errorMessage,
     };
 
-    const propsForSortBar: SortBarProps = {
-        currentSort: sortConfig.field,
-        currentOrder: sortConfig.order,
-        searchQuery,
-        currentFilter: filterConfig,
-        limit: requestedLimit,
-        offset,
-    };
-
-    const propsForFilterBar: FilterBarProps = {
-        options: filterOptions,
-        currentFilter: filterConfig,
-        currentSort: sortConfig.field,
-        currentOrder: sortConfig.order,
-        limit: requestedLimit,
-        offset,
-    };
-
     const propsForPokemonGrid: PokemonGridProps = {
-        pokemons: sortedPokemons,
+        pokemons: filteredPokemons,
         emptySearchMessage: errorCatalog.emptySearch,
         nextPageUrl,
     };
@@ -217,11 +115,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
 
             <div className="flex flex-col items-center w-full">
                 <ErrorBanner {...propsForErrorBanner} />
-
-                <SortBar {...propsForSortBar} />
-
-                <FilterBar {...propsForFilterBar} />
-
                 <PokemonGrid {...propsForPokemonGrid} />
             </div>
         </div>
