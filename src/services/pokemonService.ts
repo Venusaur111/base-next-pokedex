@@ -6,10 +6,9 @@ import {
     PokemonWithWeaknesses,
 } from "@/types/pokemon";
 
-const POKEAPI_CACHE_OPTIONS: RequestInit = {
-    next: { revalidate: 86400 },
-    signal: AbortSignal.timeout(8000),
-};
+const POKEAPI_REVALIDATE_SECONDS = 86400;
+const REQUEST_TIMEOUT_MS = 15000;
+const CONCURRENCY_LIMIT = 12;
 
 export const INITIAL_POKEMON_URL =
     "https://pokeapi.co/api/v2/pokemon?limit=9&offset=0";
@@ -34,11 +33,47 @@ interface TypeApiResponse {
     };
 }
 
+function createPokeApiFetchOptions(): RequestInit {
+    return {
+        next: { revalidate: POKEAPI_REVALIDATE_SECONDS },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    };
+}
+
+async function mapWithConcurrency<T, R>(
+    items: T[],
+    concurrency: number,
+    worker: (item: T) => Promise<R>
+): Promise<PromiseSettledResult<R>[]> {
+    const results: PromiseSettledResult<R>[] = new Array(items.length);
+    let currentIndex = 0;
+
+    const runWorker = async () => {
+        while (currentIndex < items.length) {
+            const index = currentIndex++;
+            try {
+                const value = await worker(items[index]);
+                results[index] = { status: "fulfilled", value };
+            } catch (reason) {
+                results[index] = { status: "rejected", reason };
+            }
+        }
+    };
+
+    const workers = Array.from(
+        { length: Math.min(concurrency, items.length) },
+        () => runWorker()
+    );
+    await Promise.all(workers);
+
+    return results;
+}
+
 export async function getPokemonFromPokeAPI(
     cursor: string = INITIAL_POKEMON_URL
 ): Promise<PokemonPageResult> {
     // Let HTTP and network errors propagate to the caller so HomePage can display the error banner
-    const response = await fetch(cursor, POKEAPI_CACHE_OPTIONS);
+    const response = await fetch(cursor, createPokeApiFetchOptions());
     if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -46,9 +81,11 @@ export async function getPokemonFromPokeAPI(
     const data: PokeApiListResponse = await response.json();
     const nextCursor = data.next;
 
-    const detailedPokemonPromises = data.results.map(
+    const settledResults = await mapWithConcurrency(
+        data.results,
+        CONCURRENCY_LIMIT,
         async (pokemon: PokeApiListEntry): Promise<PokemonListItem> => {
-            const res = await fetch(pokemon.url, POKEAPI_CACHE_OPTIONS);
+            const res = await fetch(pokemon.url, createPokeApiFetchOptions());
             if (!res.ok) {
                 throw new Error(`HTTP error! status: ${res.status}`);
             }
@@ -70,7 +107,6 @@ export async function getPokemonFromPokeAPI(
         }
     );
 
-    const settledResults = await Promise.allSettled(detailedPokemonPromises);
     const pokemons = settledResults
         .filter(
             (entry): entry is PromiseFulfilledResult<PokemonListItem> =>
@@ -96,7 +132,7 @@ async function fetchPokemonWeaknesses(typeUrls: string[]): Promise<string[]> {
     const weaknessesSet = new Set<string>();
 
     for (const url of typeUrls) {
-        const response = await fetch(url, POKEAPI_CACHE_OPTIONS);
+        const response = await fetch(url, createPokeApiFetchOptions());
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
@@ -118,7 +154,7 @@ export async function getDetailedPokemon(
 ): Promise<PokemonWithWeaknesses> {
     const response = await fetch(
         `https://pokeapi.co/api/v2/pokemon/${idOrName}`,
-        POKEAPI_CACHE_OPTIONS
+        createPokeApiFetchOptions()
     );
     if (!response.ok) {
         throw new Error(`Pokemon not found: ${idOrName}`);

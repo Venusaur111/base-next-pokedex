@@ -48,8 +48,9 @@ async function HomeContent({ searchParams }: HomePageProps) {
                 ? errorCatalog.generationFailed
                 : errorCatalog.fetchFailed;
         }
-    } catch {
-        // Display centralized error banner when PokeAPI is unreachable or times out
+    } catch (error) {
+        // Keep server-side diagnostics visible while rendering the centralized banner
+        console.error("HomeContent fetch failed:", error);
         errorMessage = isGenerationView
             ? errorCatalog.generationFailed
             : errorCatalog.fetchFailed;
