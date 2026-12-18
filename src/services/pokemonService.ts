@@ -5,6 +5,13 @@ import {
     PokemonTypeSlot,
     PokemonWithWeaknesses,
 } from "@/types/pokemon";
+import { extractPokemonStats } from "@/services/sortService";
+
+const POKEAPI_REVALIDATE_SECONDS = 86400;
+const REQUEST_TIMEOUT_MS = 15000;
+const CONCURRENCY_LIMIT = 12;
+const MAX_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 400;
 
 const POKEAPI_REVALIDATE_SECONDS = 86400;
 const REQUEST_TIMEOUT_MS = 15000;
