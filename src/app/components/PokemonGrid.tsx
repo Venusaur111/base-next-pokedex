@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PokemonListItem } from "@/types/pokemon";
 import { getTypeColor } from "@/types/getTypeColor";
+import PokemonDetails from "@/app/components/pokemon-details/PokemonDetails";
 
 export interface PokemonGridProps {
     pokemons: PokemonListItem[];
@@ -17,6 +17,11 @@ interface PokemonApiResponse {
     nextPageUrl: string | null;
 }
 
+function getPokemonIdentifier(pokemon: PokemonListItem): string {
+    // Strip leading "#" and zeros so PokeAPI detail lookups stay consistent
+    return pokemon.id.replace("#", "").replace(/^0+/, "") || pokemon.name;
+}
+
 export default function PokemonGrid({
                                         pokemons: initialPokemons,
                                         emptySearchMessage,
@@ -24,12 +29,19 @@ export default function PokemonGrid({
                                     }: PokemonGridProps) {
     const [pokemons, setPokemons] = useState(initialPokemons);
     const [nextPageUrl, setNextPageUrl] = useState(initialNextPageUrl);
+    const [selectedPokemon, setSelectedPokemon] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const containerRef = useRef<HTMLDivElement>(null);
     const sentinelRef = useRef<HTMLDivElement>(null);
     const loadingRef = useRef(false);
+
+    const handleTogglePokemon = (identifier: string) => {
+        setSelectedPokemon((current) =>
+            current === identifier ? null : identifier
+        );
+    };
 
     const loadNextPage = useCallback(async () => {
         if (!nextPageUrl || loadingRef.current) {
@@ -99,83 +111,106 @@ export default function PokemonGrid({
     }, [loadNextPage, nextPageUrl]);
 
     return (
-        <div
-            ref={containerRef}
-            className="w-full max-w-6xl h-[85vh] overflow-y-auto p-8 text-center bg-black/30 rounded-2xl shadow-2xl"
-        >
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
-                {pokemons.map((pokemon) => (
-                    <div
-                        key={`${pokemon.id}-${pokemon.name}`}
-                        className="border rounded p-4 text-center shadow-lg hover:shadow-xl transition-shadow duration-300 bg-white"
-                    >
-                        <p className="font-bold text-lg text-slate-800">
-                            {pokemon.id}
-                        </p>
+        <div className="flex w-full max-w-6xl flex-col items-start gap-4 lg:flex-row">
+            <div
+                ref={containerRef}
+                className={`${
+                    selectedPokemon ? "hidden lg:block lg:w-1/2" : "w-full"
+                } h-[85vh] overflow-y-auto rounded-2xl bg-black/30 p-8 text-center shadow-2xl`}
+            >
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
+                    {pokemons.map((pokemon) => {
+                        const identifier = getPokemonIdentifier(pokemon);
+                        const isSelected = selectedPokemon === identifier;
 
-                        {pokemon.image && (
-                            <img
-                                src={pokemon.image}
-                                alt={pokemon.name}
-                                loading="lazy"
-                                className="mx-auto w-24 h-24 object-contain"
-                            />
-                        )}
+                        return (
+                            <button
+                                key={`${pokemon.id}-${pokemon.name}`}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => handleTogglePokemon(identifier)}
+                                className={`cursor-pointer rounded border bg-white p-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:ring-2 hover:ring-amber-400 ${
+                                    isSelected
+                                        ? "ring-2 ring-red-600"
+                                        : "border-slate-200"
+                                }`}
+                            >
+                                <p className="text-lg font-bold text-slate-800">
+                                    {pokemon.id}
+                                </p>
 
-                        <h2 className="capitalize font-bold text-slate-900">
-                            {pokemon.name}
-                        </h2>
+                                {pokemon.image && (
+                                    <img
+                                        src={pokemon.image}
+                                        alt={pokemon.name}
+                                        loading="lazy"
+                                        className="mx-auto h-24 w-24 object-contain"
+                                    />
+                                )}
 
-                        <div className="flex justify-center gap-2 mt-2">
-                            {pokemon.types.map((type) => (
-                                <span
-                                    key={type}
-                                    className={`${getTypeColor(type)} rounded px-2 py-1 text-xs font-semibold text-white`}
-                                >
-                                    {type}
-                                </span>
-                            ))}
-                        </div>
+                                <h2 className="font-bold capitalize text-slate-900">
+                                    {pokemon.name}
+                                </h2>
+
+                                <div className="mt-2 flex justify-center gap-2">
+                                    {pokemon.types.map((type) => (
+                                        <span
+                                            key={type}
+                                            className={`${getTypeColor(type)} rounded px-2 py-1 text-xs font-semibold text-white`}
+                                        >
+                                            {type}
+                                        </span>
+                                    ))}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {pokemons.length === 0 && (
+                    <p className="my-4 text-white">
+                        {emptySearchMessage}
+                    </p>
+                )}
+
+                <div
+                    ref={sentinelRef}
+                    className="h-4 w-full"
+                    aria-hidden="true"
+                />
+
+                {isLoading && (
+                    <p className="my-4 text-white">
+                        Loading more Pokemon...
+                    </p>
+                )}
+
+                {error && (
+                    <div className="my-4 text-red-300">
+                        <p>{error}</p>
+
+                        <button
+                            type="button"
+                            onClick={() => void loadNextPage()}
+                            className="mt-2 rounded bg-slate-700 px-3 py-1 text-white hover:bg-slate-600"
+                        >
+                            Retry
+                        </button>
                     </div>
-                ))}
+                )}
+
+                {!nextPageUrl && pokemons.length > 0 && (
+                    <p className="my-4 text-slate-400">
+                        No more Pokemon to load.
+                    </p>
+                )}
             </div>
 
-            {pokemons.length === 0 && (
-                <p className="text-white my-4">
-                    {emptySearchMessage}
-                </p>
-            )}
-
-            <div
-                ref={sentinelRef}
-                className="h-4 w-full"
-                aria-hidden="true"
-            />
-
-            {isLoading && (
-                <p className="text-white my-4">
-                    Loading more Pokemon...
-                </p>
-            )}
-
-            {error && (
-                <div className="my-4 text-red-300">
-                    <p>{error}</p>
-
-                    <button
-                        type="button"
-                        onClick={() => void loadNextPage()}
-                        className="mt-2 px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white"
-                    >
-                        Retry
-                    </button>
-                </div>
-            )}
-
-            {!nextPageUrl && pokemons.length > 0 && (
-                <p className="text-slate-400 my-4">
-                    No more Pokemon to load.
-                </p>
+            {selectedPokemon && (
+                <PokemonDetails
+                    pokemonIdOrName={selectedPokemon}
+                    onClose={() => setSelectedPokemon(null)}
+                />
             )}
         </div>
     );
