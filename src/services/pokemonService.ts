@@ -14,12 +14,6 @@ const CONCURRENCY_LIMIT = 12;
 const MAX_RETRIES = 2;
 const RETRY_BASE_DELAY_MS = 400;
 
-const POKEAPI_REVALIDATE_SECONDS = 86400;
-const REQUEST_TIMEOUT_MS = 15000;
-const CONCURRENCY_LIMIT = 12;
-const MAX_RETRIES = 2;
-const RETRY_BASE_DELAY_MS = 400;
-
 export const INITIAL_POKEMON_URL =
     "https://pokeapi.co/api/v2/pokemon?limit=9&offset=0";
 
@@ -133,13 +127,29 @@ async function formatPokemonEntries(
                 details.sprites.other?.["official-artwork"]?.front_default ??
                 details.sprites.front_default ??
                 "";
-            const types = details.types.map((t: PokemonTypeSlot) => t.type.name);
+
+            const types = details.types.map(
+                (entry: PokemonTypeSlot) => entry.type.name
+            );
+
+            const abilities = details.abilities.map(
+                (entry) => entry.ability.name
+            );
+
+            const moves = details.moves.map(
+                (entry) => entry.move.name
+            );
+
+            const stats = extractPokemonStats(details.stats);
 
             return {
                 id: formattedID,
                 name: details.name,
                 image,
                 types,
+                abilities,
+                moves,
+                stats,
             };
         }
     );
