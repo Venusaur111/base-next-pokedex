@@ -25,6 +25,29 @@ export interface PokemonStatSlot {
     };
 }
 
+export interface PokemonStats {
+    hp: number;
+    atk: number;
+    def: number;
+    spa: number;
+    spd: number;
+    spe: number;
+    bst: number;
+}
+
+export interface PokemonListItem {
+    id: string;
+    name: string;
+    image: string;
+    types: string[];
+    stats: PokemonStats;
+}
+
+export interface PokemonPageResult {
+    pokemons: PokemonListItem[];
+    nextUrl: string | null;
+}
+
 export interface PokemonMoveSlot {
     move: {
         name: string;

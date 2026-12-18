@@ -5,6 +5,7 @@ import {
     PokemonTypeSlot,
     PokemonWithWeaknesses,
 } from "@/types/pokemon";
+import { extractPokemonStats } from "@/services/sortService";
 
 const POKEAPI_REVALIDATE_SECONDS = 86400;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -118,12 +119,14 @@ export async function getPokemonFromPokeAPI(
                 details.sprites.front_default ??
                 "";
             const types = details.types.map((t: PokemonTypeSlot) => t.type.name);
+            const stats = extractPokemonStats(details.stats);
 
             return {
                 id: formattedID,
                 name: details.name,
                 image,
                 types,
+                stats,
             };
         }
     );
