@@ -7,7 +7,8 @@ import {
 } from "@/types/pokemon";
 
 const POKEAPI_CACHE_OPTIONS: RequestInit = {
-    next: { revalidate: 86400 }, // Revalidate PokeAPI responses once per day
+    next: { revalidate: 86400 },
+    signal: AbortSignal.timeout(8000),
 };
 
 export const INITIAL_POKEMON_URL =
@@ -69,7 +70,13 @@ export async function getPokemonFromPokeAPI(
         }
     );
 
-    const pokemons = await Promise.all(detailedPokemonPromises);
+    const settledResults = await Promise.allSettled(detailedPokemonPromises);
+    const pokemons = settledResults
+        .filter(
+            (entry): entry is PromiseFulfilledResult<PokemonListItem> =>
+                entry.status === "fulfilled"
+        )
+        .map((entry) => entry.value);
 
     return {
         pokemons,

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Navbar, { GenerationOption, NavbarProps } from "@/app/components/Navbar";
 import PokemonGrid, { PokemonGridProps } from "@/app/components/PokemonGrid";
 import ErrorBanner, { ErrorBannerProps } from "@/app/components/ErrorBanner";
@@ -27,22 +28,32 @@ interface HomePageProps {
     }>;
 }
 
-export default async function HomePage({ searchParams }: HomePageProps) {
+async function HomeContent({ searchParams }: HomePageProps) {
     const params = await searchParams;
     const searchQuery = params.q?.trim() ?? "";
-    const isGenerationView = params.limit !== undefined || params.offset !== undefined;
+    const isGenerationView =
+        params.limit !== undefined || params.offset !== undefined;
     const limit = Number(params.limit) || DEFAULT_LIMIT;
     const offset = Number(params.offset) || DEFAULT_OFFSET;
 
     const errorCatalog = await getErrorCatalog();
-    const result = await getPokemonsByLimit(limit, offset);
 
-    const errorMessage =
-        result.pokemons.length === 0
-            ? isGenerationView
+    let errorMessage: string | null = null;
+    let result = { pokemons: [] as Awaited<ReturnType<typeof getPokemonsByLimit>>["pokemons"], nextUrl: null as string | null };
+
+    try {
+        result = await getPokemonsByLimit(limit, offset);
+        if (result.pokemons.length === 0) {
+            errorMessage = isGenerationView
                 ? errorCatalog.generationFailed
-                : errorCatalog.fetchFailed
-            : null;
+                : errorCatalog.fetchFailed;
+        }
+    } catch {
+        // Display centralized error banner when PokeAPI is unreachable or times out
+        errorMessage = isGenerationView
+            ? errorCatalog.generationFailed
+            : errorCatalog.fetchFailed;
+    }
 
     const filteredPokemons = result.pokemons.filter((pokemon) => {
         const searchableString =
@@ -79,5 +90,19 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <PokemonGrid {...propsForPokemonGrid} />
             </div>
         </div>
+    );
+}
+
+export default function HomePage({ searchParams }: HomePageProps) {
+    return (
+        <Suspense
+            fallback={
+                <div className="min-h-screen bg-slate-900 p-6 pt-24 flex items-center justify-center text-white">
+                    Loading...
+                </div>
+            }
+        >
+            <HomeContent searchParams={searchParams} />
+        </Suspense>
     );
 }

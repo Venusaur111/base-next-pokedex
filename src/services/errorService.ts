@@ -14,13 +14,15 @@ const DEFAULT_ERRORS: ErrorCatalog = {
 };
 
 export async function getErrorCatalog(): Promise<ErrorCatalog> {
+    "use cache";
+
     try {
         const filePath = path.join(process.cwd(), "public", "errors.json");
         const fileContent = await fs.readFile(filePath, "utf-8");
         const parsed = JSON.parse(fileContent) as Partial<ErrorCatalog>;
         return { ...DEFAULT_ERRORS, ...parsed };
     } catch {
-        // Return fallback messages when public/errors.json is missing or invalid
+        // Fallback to default catalog if public/errors.json cannot be read
         return DEFAULT_ERRORS;
     }
 }
