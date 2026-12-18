@@ -1,3 +1,4 @@
+
 import {
     DetailedPokemonBase,
     PokemonListItem,
@@ -32,6 +33,12 @@ interface PokeApiListResponse {
     results: PokeApiListEntry[];
 }
 
+interface PokeApiTypeResponse {
+    pokemon: {
+        pokemon: PokeApiListEntry;
+    }[];
+}
+
 interface DamageRelationType {
     name: string;
 }
@@ -61,12 +68,15 @@ async function fetchWithRetry(url: string): Promise<Response> {
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
             const response = await fetch(url, createPokeApiFetchOptions());
+
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
+
             return response;
         } catch (error) {
             lastError = error;
+
             if (attempt < MAX_RETRIES) {
                 await sleep(RETRY_BASE_DELAY_MS * (attempt + 1));
             }
@@ -87,6 +97,7 @@ async function mapWithConcurrency<T, R>(
     const runWorker = async () => {
         while (currentIndex < items.length) {
             const index = currentIndex++;
+
             try {
                 const value = await worker(items[index]);
                 results[index] = { status: "fulfilled", value };
@@ -100,26 +111,24 @@ async function mapWithConcurrency<T, R>(
         { length: Math.min(concurrency, items.length) },
         () => runWorker()
     );
+
     await Promise.all(workers);
 
     return results;
 }
 
-export async function getPokemonFromPokeAPI(
-    cursor: string = INITIAL_POKEMON_URL
-): Promise<PokemonPageResult> {
-    // Let fetchWithRetry errors propagate directly to HomeContent
-    const response = await fetchWithRetry(cursor);
-    const data: PokeApiListResponse = await response.json();
-    const nextCursor = data.next;
-
+async function formatPokemonEntries(
+    entries: PokeApiListEntry[]
+): Promise<PokemonListItem[]> {
     const settledResults = await mapWithConcurrency(
-        data.results,
+        entries,
         CONCURRENCY_LIMIT,
-        async (pokemon: PokeApiListEntry): Promise<PokemonListItem> => {
-            const res = await fetchWithRetry(pokemon.url);
-            const details: DetailedPokemonBase = await res.json();
+        async (pokemon): Promise<PokemonListItem> => {
+            const response = await fetchWithRetry(pokemon.url);
+            const details: DetailedPokemonBase = await response.json();
+
             const formattedID = `#${String(details.id).padStart(3, "0")}`;
+
             const image =
                 details.sprites.other?.["official-artwork"]?.front_default ??
                 details.sprites.front_default ??
@@ -135,16 +144,25 @@ export async function getPokemonFromPokeAPI(
         }
     );
 
-    const pokemons = settledResults
+    return settledResults
         .filter(
             (entry): entry is PromiseFulfilledResult<PokemonListItem> =>
                 entry.status === "fulfilled"
         )
         .map((entry) => entry.value);
+}
+
+export async function getPokemonFromPokeAPI(
+    cursor: string = INITIAL_POKEMON_URL
+): Promise<PokemonPageResult> {
+    const response = await fetchWithRetry(cursor);
+    const data: PokeApiListResponse = await response.json();
+
+    const pokemons = await formatPokemonEntries(data.results);
 
     return {
         pokemons,
-        nextUrl: nextCursor,
+        nextUrl: data.next,
     };
 }
 
@@ -153,19 +171,60 @@ export async function getPokemonsByLimit(
     offset: number = 0
 ): Promise<PokemonPageResult> {
     const url = `https://pokeapi.co/api/v2/pokemon?limit=${limit}&offset=${offset}`;
-    return await getPokemonFromPokeAPI(url);
+
+    return getPokemonFromPokeAPI(url);
 }
 
-async function fetchPokemonWeaknesses(typeUrls: string[]): Promise<string[]> {
+/**
+ * Fetch Pokemon entries associated with a type.
+ * Includes alternative forms exposed by the PokeAPI Pokemon endpoint.
+ */
+export async function getPokemonsByType(
+    type: string,
+    limit: number,
+    offset: number = 0
+): Promise<PokemonPageResult> {
+    const normalizedType = type.trim().toLowerCase();
+
+    const response = await fetchWithRetry(
+        `https://pokeapi.co/api/v2/type/${encodeURIComponent(normalizedType)}`
+    );
+
+    const data: PokeApiTypeResponse = await response.json();
+
+    const uniqueEntries = Array.from(
+        new Map(
+            data.pokemon.map(({ pokemon }) => [pokemon.url, pokemon])
+        ).values()
+    );
+
+    const paginatedEntries = uniqueEntries.slice(
+        offset,
+        offset + limit
+    );
+
+    const pokemons = await formatPokemonEntries(paginatedEntries);
+
+    const hasMore = offset + limit < uniqueEntries.length;
+
+    return {
+        pokemons,
+        nextUrl: hasMore ? "has-more" : null,
+    };
+}
+
+async function fetchPokemonWeaknesses(
+    typeUrls: string[]
+): Promise<string[]> {
     const weaknessesSet = new Set<string>();
 
     for (const url of typeUrls) {
         const response = await fetchWithRetry(url);
         const data: TypeApiResponse = await response.json();
-        // double_damage_from lists types that deal 2x damage
+
         data.damage_relations.double_damage_from.forEach(
-            (t: DamageRelationType) => {
-                weaknessesSet.add(t.name);
+            (type: DamageRelationType) => {
+                weaknessesSet.add(type.name);
             }
         );
     }
@@ -179,8 +238,13 @@ export async function getDetailedPokemon(
     const response = await fetchWithRetry(
         `https://pokeapi.co/api/v2/pokemon/${idOrName}`
     );
+
     const data: DetailedPokemonBase = await response.json();
-    const typeUrls = data.types.map((t: PokemonTypeSlot) => t.type.url);
+
+    const typeUrls = data.types.map(
+        (entry: PokemonTypeSlot) => entry.type.url
+    );
+
     const weaknesses = await fetchPokemonWeaknesses(typeUrls);
 
     return {

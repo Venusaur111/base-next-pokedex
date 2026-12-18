@@ -8,9 +8,20 @@ export interface PokemonListItem {
     stats: PokemonStats;
 }
 
-export interface PokemonPageResult {
-    pokemons: PokemonListItem[];
-    nextUrl: string | null;
+
+export interface PokemonAbilitySlot {
+    ability: {
+        name: string;
+        url: string;
+    };
+    is_hidden: boolean;
+    slot: number;
+}
+
+export interface PokemonMoveSlot {
+    move: {
+        name: string;
+    };
 }
 
 export interface PokemonTypeSlot {
@@ -43,6 +54,8 @@ export interface PokemonListItem {
     name: string;
     image: string;
     types: string[];
+    abilities: string[];
+    moves: string[];
     stats: PokemonStats;
 }
 
@@ -51,18 +64,13 @@ export interface PokemonPageResult {
     nextUrl: string | null;
 }
 
-export interface PokemonMoveSlot {
-    move: {
-        name: string;
-    };
-}
-
 export interface DetailedPokemonBase {
     id: number;
     name: string;
     stats: PokemonStatSlot[];
     moves: PokemonMoveSlot[];
     types: PokemonTypeSlot[];
+    abilities: PokemonAbilitySlot[];
     sprites: {
         front_default: string | null;
         other?: {

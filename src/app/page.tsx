@@ -1,3 +1,4 @@
+
 import { Suspense } from "react";
 import Navbar, { GenerationOption, NavbarProps } from "@/app/components/Navbar";
 import PokemonGrid, { PokemonGridProps } from "@/app/components/PokemonGrid";
@@ -6,7 +7,6 @@ import { getPokemonsByLimit } from "@/services/pokemonService";
 import { getErrorCatalog } from "@/services/errorService";
 
 const DEFAULT_LIMIT = 9;
-const DEFAULT_OFFSET = 0;
 
 const GENERATIONS: GenerationOption[] = [
     { name: "GEN 1", limit: 151, offset: 0 },
@@ -20,6 +20,13 @@ const GENERATIONS: GenerationOption[] = [
     { name: "GEN 9", limit: 120, offset: 905 },
 ];
 
+type HomeSearchParams = FilterSearchParams & {
+    limit?: string;
+    offset?: string;
+    sort?: string;
+    order?: string;
+};
+
 interface HomePageProps {
     searchParams: Promise<{
         q?: string;
@@ -30,11 +37,23 @@ interface HomePageProps {
 
 async function HomeContent({ searchParams }: HomePageProps) {
     const params = await searchParams;
+
     const searchQuery = params.q?.trim() ?? "";
-    const isGenerationView =
-        params.limit !== undefined || params.offset !== undefined;
-    const limit = Number(params.limit) || DEFAULT_LIMIT;
-    const offset = Number(params.offset) || DEFAULT_OFFSET;
+    const filterConfig = resolveFilterConfig(params);
+
+    const sortConfig = resolveSortConfig(
+        params.sort,
+        params.order
+    );
+
+    const requestedLimit = Number(params.limit) || DEFAULT_LIMIT;
+    const offset = Math.max(Number(params.offset) || 0, 0);
+
+    const isGenerationView = requestedLimit > DEFAULT_LIMIT;
+
+    const scopeEnd = isGenerationView
+        ? offset + requestedLimit
+        : null;
 
     const errorCatalog = await getErrorCatalog();
 
@@ -42,25 +61,33 @@ async function HomeContent({ searchParams }: HomePageProps) {
     let result = { pokemons: [] as Awaited<ReturnType<typeof getPokemonsByLimit>>["pokemons"], nextUrl: null as string | null };
 
     try {
-        result = await getPokemonsByLimit(limit, offset);
+        if (filterConfig.type) {
+            result = await getPokemonsByType(
+                filterConfig.type,
+                DEFAULT_LIMIT,
+                offset
+            );
+        } else {
+            result = await getPokemonsByLimit(
+                DEFAULT_LIMIT,
+                offset
+            );
+        }
+
         if (result.pokemons.length === 0) {
             errorMessage = isGenerationView
                 ? errorCatalog.generationFailed
                 : errorCatalog.fetchFailed;
         }
     } catch (error) {
-        // Keep server-side diagnostics visible while rendering the centralized banner
         console.error("HomeContent fetch failed:", error);
+
         errorMessage = isGenerationView
             ? errorCatalog.generationFailed
             : errorCatalog.fetchFailed;
     }
 
-    const filteredPokemons = result.pokemons.filter((pokemon) => {
-        const searchableString =
-            `${pokemon.id} ${pokemon.name} ${pokemon.types.join(" ")}`.toLowerCase();
-        return searchableString.includes(searchQuery.toLowerCase());
-    });
+    const filterOptions = extractFilterOptions(result.pokemons);
 
     const loadMoreHref =
         !searchQuery && result.nextUrl
@@ -79,7 +106,7 @@ async function HomeContent({ searchParams }: HomePageProps) {
     const propsForPokemonGrid: PokemonGridProps = {
         pokemons: filteredPokemons,
         emptySearchMessage: errorCatalog.emptySearch,
-        loadMoreHref,
+        nextPageUrl,
     };
 
     return (
