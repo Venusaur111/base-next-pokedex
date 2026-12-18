@@ -1,3 +1,5 @@
+
+import Image from "next/image";
 import Link from "next/link";
 
 export interface GenerationOption {
@@ -15,11 +17,25 @@ export default function Navbar({ searchQuery, generations }: NavbarProps) {
     return (
         <nav className="bg-red-800 w-full text-white fixed top-0 left-0 shadow-md z-50 px-4 py-2">
             <div className="container mx-auto flex items-center justify-between flex-wrap gap-2">
-                <Link href="/" className="flex items-center space-x-2">
-                    <span className="text-xl font-semibold text-white">My Pokedex</span>
+                <Link href="/" className="flex items-center gap-2 group">
+                    <Image
+                        src="/Icône%20Pokédex%20rouge%20rétro%20lumineuse.png"
+                        alt="Pokedex icon"
+                        width={44}
+                        height={44}
+                        priority
+                        className="object-contain transition-all duration-300 group-hover:drop-shadow-[0_0_10px_#38bdf8] group-hover:scale-110"
+                    />
+                    <span className="text-xl font-semibold text-white">
+                        My Pokedex
+                    </span>
                 </Link>
 
-                <form action="/" method="GET" className="flex-1 max-w-xs mx-4 flex gap-2">
+                <form
+                    action="/"
+                    method="GET"
+                    className="flex-1 max-w-xs mx-4 flex gap-2"
+                >
                     <input
                         type="text"
                         name="q"

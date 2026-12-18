@@ -1,3 +1,4 @@
+
 import { Suspense } from "react";
 
 import Navbar, {
@@ -21,11 +22,6 @@ import FilterBar, {
     FilterBarProps,
 } from "@/app/components/FilterBar";
 
-import {
-    getPokemonsByLimit,
-    getPokemonsByType,
-} from "@/services/pokemonService";
-
 import { getErrorCatalog } from "@/services/errorService";
 
 import {
@@ -35,10 +31,13 @@ import {
 
 import {
     extractFilterOptions,
-    filterPokemons,
     resolveFilterConfig,
     FilterSearchParams,
 } from "@/services/filterService";
+
+import {
+    getFilteredPokemonPage,
+} from "@/services/pokemonFilterService";
 
 const DEFAULT_LIMIT = 9;
 
@@ -59,6 +58,7 @@ type HomeSearchParams = FilterSearchParams & {
     offset?: string;
     sort?: string;
     order?: string;
+    scopeEnd?: string;
 };
 
 interface HomePageProps {
@@ -76,42 +76,55 @@ async function HomeContent({ searchParams }: HomePageProps) {
         params.order
     );
 
-    const requestedLimit = Number(params.limit) || DEFAULT_LIMIT;
-    const offset = Math.max(Number(params.offset) || 0, 0);
+    const requestedLimit = Math.max(
+        Number(params.limit) || DEFAULT_LIMIT,
+        1
+    );
+
+    const offset = Math.max(
+        Number(params.offset) || 0,
+        0
+    );
 
     const isGenerationView = requestedLimit > DEFAULT_LIMIT;
 
-    const scopeEnd = isGenerationView
-        ? offset + requestedLimit
-        : null;
+    const requestedScopeEnd = Number(params.scopeEnd);
+
+    const scopeEnd =
+        Number.isFinite(requestedScopeEnd) &&
+        requestedScopeEnd > offset
+            ? requestedScopeEnd
+            : isGenerationView
+                ? offset + requestedLimit
+                : null;
 
     const errorCatalog = await getErrorCatalog();
 
     let errorMessage: string | null = null;
 
-    let result: Awaited<ReturnType<typeof getPokemonsByLimit>> = {
-        pokemons: [],
-        nextUrl: null,
+    let result = {
+        pokemons: [] as Awaited<
+            ReturnType<typeof getFilteredPokemonPage>
+        >["pokemons"],
+        scannedPokemons: [] as Awaited<
+            ReturnType<typeof getFilteredPokemonPage>
+        >["scannedPokemons"],
+        nextOffset: offset,
+        hasMore: false,
     };
 
     try {
-        if (filterConfig.type) {
-            result = await getPokemonsByType(
-                filterConfig.type,
-                DEFAULT_LIMIT,
-                offset
-            );
-        } else {
-            result = await getPokemonsByLimit(
-                DEFAULT_LIMIT,
-                offset
-            );
-        }
+        result = await getFilteredPokemonPage(
+            DEFAULT_LIMIT,
+            offset,
+            filterConfig,
+            scopeEnd
+        );
 
         if (result.pokemons.length === 0) {
             errorMessage = isGenerationView
                 ? errorCatalog.generationFailed
-                : errorCatalog.fetchFailed;
+                : errorCatalog.emptySearch;
         }
     } catch (error) {
         console.error("HomeContent fetch failed:", error);
@@ -121,28 +134,18 @@ async function HomeContent({ searchParams }: HomePageProps) {
             : errorCatalog.fetchFailed;
     }
 
-    const filterOptions = extractFilterOptions(result.pokemons);
-
-    const filteredPokemons = filterPokemons(
-        result.pokemons,
-        filterConfig
+    const filterOptions = extractFilterOptions(
+        result.scannedPokemons
     );
 
-    // Delegate sorting to sortService to keep HomeContent focused on orchestration
     const sortedPokemons = sortPokemons(
-        filteredPokemons,
+        result.pokemons,
         sortConfig
     );
 
-    const nextOffset = offset + DEFAULT_LIMIT;
-
-    const hasMore =
-        result.nextUrl !== null &&
-        (scopeEnd === null || nextOffset < scopeEnd);
-
     let nextPageUrl: string | null = null;
 
-    if (hasMore) {
+    if (result.hasMore) {
         const nextParams = new URLSearchParams();
 
         Object.entries(params).forEach(([key, value]) => {
@@ -152,7 +155,7 @@ async function HomeContent({ searchParams }: HomePageProps) {
         });
 
         nextParams.set("limit", String(DEFAULT_LIMIT));
-        nextParams.set("offset", String(nextOffset));
+        nextParams.set("offset", String(result.nextOffset));
 
         if (scopeEnd !== null) {
             nextParams.set("scopeEnd", String(scopeEnd));
@@ -197,16 +200,19 @@ async function HomeContent({ searchParams }: HomePageProps) {
     return (
         <div className="min-h-screen bg-slate-900 p-6 pt-24 flex items-center justify-center">
             <Navbar {...propsForNavbar} />
+            <main className="flex-1 min-h-0 overflow-hidden px-6 pt-24 pb-6">
 
-            <div className="flex flex-col items-center w-full">
-                <ErrorBanner {...propsForErrorBanner} />
 
-                <SortBar {...propsForSortBar} />
+                <div className="h-full min-h-0 flex flex-col items-center w-full">
+                    <ErrorBanner {...propsForErrorBanner} />
 
-                <FilterBar {...propsForFilterBar} />
+                    <SortBar {...propsForSortBar} />
 
-                <PokemonGrid {...propsForPokemonGrid} />
-            </div>
+                    <FilterBar key={JSON.stringify(filterConfig.stats)} {...propsForFilterBar} />
+
+                    <PokemonGrid {...propsForPokemonGrid} />
+                </div>
+            </main>
         </div>
     );
 }

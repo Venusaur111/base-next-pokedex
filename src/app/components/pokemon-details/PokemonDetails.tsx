@@ -77,8 +77,8 @@ export default function PokemonDetails({
     const error = requestState.key === requestKey ? requestState.error : null;
 
     return (
-        <aside className="flex h-[85vh] w-full flex-col overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl lg:w-1/2">
-            <div className="sticky top-0 z-10 flex flex-col gap-3 border-b border-slate-700 bg-slate-900/95 p-4 backdrop-blur">
+        <aside className="flex h-[85vh] w-full flex-col overflow-y-auto scrollbar-none scrollvar-none rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl lg:w-1/2">
+            <div className="sticky top-0 z-10 flex flex-col gap-3 scrollbar-none border-b border-slate-700 bg-slate-900/95 p-4 backdrop-blur">
                 <PokemonDetailsHeader
                     pokemonIdOrName={pokemonIdOrName}
                     data={data}

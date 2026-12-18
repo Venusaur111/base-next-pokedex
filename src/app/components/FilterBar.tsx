@@ -36,6 +36,16 @@ const STAT_FIELDS: { key: StatRangeKey; label: string }[] = [
     { key: "bst", label: "BST" },
 ];
 
+const STAT_LIMITS: Record<StatRangeKey, number> = {
+    hp: 255,
+    atk: 255,
+    def: 255,
+    spa: 255,
+    spd: 255,
+    spe: 255,
+    bst: 1125,
+};
+
 const LIGHT_TYPES = [
     "normal",
     "electric",
@@ -43,6 +53,31 @@ const LIGHT_TYPES = [
     "flying",
     "fairy",
 ];
+
+type StatDraft = Record<
+    StatRangeKey,
+    {
+        min: number;
+        max: number;
+    }
+>;
+
+function createInitialStatDraft(
+    currentFilter: FilterConfig
+): StatDraft {
+    const initial = {} as StatDraft;
+
+    for (const { key } of STAT_FIELDS) {
+        const range = currentFilter.stats[key];
+
+        initial[key] = {
+            min: range?.min ?? 0,
+            max: range?.max ?? STAT_LIMITS[key],
+        };
+    }
+
+    return initial;
+}
 
 export default function FilterBar({
                                       options,
@@ -57,23 +92,9 @@ export default function FilterBar({
     const [activePanel, setActivePanel] = useState<FilterPanel>(null);
     const [optionSearch, setOptionSearch] = useState("");
 
-    const [statDraft, setStatDraft] = useState<Record<string, string>>(() => {
-        const initial: Record<string, string> = {};
-
-        for (const { key } of STAT_FIELDS) {
-            const range = currentFilter.stats[key];
-
-            if (range?.min !== undefined) {
-                initial[`min${key}`] = String(range.min);
-            }
-
-            if (range?.max !== undefined) {
-                initial[`max${key}`] = String(range.max);
-            }
-        }
-
-        return initial;
-    });
+    const [statDraft, setStatDraft] = useState<StatDraft>(() =>
+        createInitialStatDraft(currentFilter)
+    );
 
     const navigateWithParams = (
         mutate: (params: URLSearchParams) => void
@@ -98,6 +119,7 @@ export default function FilterBar({
 
         for (const { key } of STAT_FIELDS) {
             const range = currentFilter.stats[key];
+
             const capitalizedKey =
                 `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
@@ -120,7 +142,9 @@ export default function FilterBar({
         router.push(`/?${params.toString()}`);
     };
 
-    const togglePanel = (panel: Exclude<FilterPanel, null>) => {
+    const togglePanel = (
+        panel: Exclude<FilterPanel, null>
+    ) => {
         setOptionSearch("");
 
         setActivePanel((previous) =>
@@ -139,9 +163,36 @@ export default function FilterBar({
                 params.set(key, value);
             }
 
-            // Restart pagination after changing a filter
             params.set("limit", String(DEFAULT_LIMIT));
             params.set("offset", "0");
+        });
+    };
+
+    const updateStatRange = (
+        key: StatRangeKey,
+        field: "min" | "max",
+        value: number
+    ) => {
+        setStatDraft((previous) => {
+            const current = previous[key];
+
+            if (field === "min") {
+                return {
+                    ...previous,
+                    [key]: {
+                        min: Math.min(value, current.max),
+                        max: current.max,
+                    },
+                };
+            }
+
+            return {
+                ...previous,
+                [key]: {
+                    min: current.min,
+                    max: Math.max(value, current.min),
+                },
+            };
         });
     };
 
@@ -154,17 +205,16 @@ export default function FilterBar({
                 const minKey = `min${capitalizedKey}`;
                 const maxKey = `max${capitalizedKey}`;
 
-                const minValue = statDraft[`min${key}`]?.trim();
-                const maxValue = statDraft[`max${key}`]?.trim();
+                const range = statDraft[key];
 
-                if (minValue) {
-                    params.set(minKey, minValue);
+                if (range.min > 0) {
+                    params.set(minKey, String(range.min));
                 } else {
                     params.delete(minKey);
                 }
 
-                if (maxValue) {
-                    params.set(maxKey, maxValue);
+                if (range.max < STAT_LIMITS[key]) {
+                    params.set(maxKey, String(range.max));
                 } else {
                     params.delete(maxKey);
                 }
@@ -176,7 +226,15 @@ export default function FilterBar({
     };
 
     const clearAllFilters = () => {
-        setStatDraft({});
+        setStatDraft(
+            createInitialStatDraft({
+                ...currentFilter,
+                stats: {},
+            })
+        );
+
+        setActivePanel(null);
+        setOptionSearch("");
 
         router.push(
             `/?limit=${DEFAULT_LIMIT}&offset=0&sort=${currentSort}&order=${currentOrder}`
@@ -185,22 +243,24 @@ export default function FilterBar({
 
     const filteredList = (items: string[]) =>
         items.filter((item) =>
-            item.includes(optionSearch.trim().toLowerCase())
+            item.toLowerCase().includes(
+                optionSearch.trim().toLowerCase()
+            )
         );
 
     return (
-        <section className="w-full max-w-6xl mb-3 bg-slate-800/90 px-4 py-3 rounded-xl border border-slate-700 text-xs text-slate-200">
+        <section className="mb-3 w-full max-w-6xl rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-3 text-xs text-slate-200">
             <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-400 mr-1">
+                <span className="mr-1 font-semibold text-slate-400">
                     Filter:
                 </span>
 
                 <button
                     type="button"
                     onClick={() => togglePanel("types")}
-                    className={`px-3 py-1 rounded ${
+                    className={`rounded px-3 py-1 ${
                         activePanel === "types" || currentFilter.type
-                            ? "bg-red-700 text-white font-bold"
+                            ? "bg-red-700 font-bold text-white"
                             : "bg-slate-700 hover:bg-slate-600"
                     }`}
                 >
@@ -210,9 +270,9 @@ export default function FilterBar({
                 <button
                     type="button"
                     onClick={() => togglePanel("abilities")}
-                    className={`px-3 py-1 rounded ${
+                    className={`rounded px-3 py-1 ${
                         activePanel === "abilities" || currentFilter.ability
-                            ? "bg-red-700 text-white font-bold"
+                            ? "bg-red-700 font-bold text-white"
                             : "bg-slate-700 hover:bg-slate-600"
                     }`}
                 >
@@ -224,9 +284,9 @@ export default function FilterBar({
                 <button
                     type="button"
                     onClick={() => togglePanel("moves")}
-                    className={`px-3 py-1 rounded ${
+                    className={`rounded px-3 py-1 ${
                         activePanel === "moves" || currentFilter.move
-                            ? "bg-red-700 text-white font-bold"
+                            ? "bg-red-700 font-bold text-white"
                             : "bg-slate-700 hover:bg-slate-600"
                     }`}
                 >
@@ -238,10 +298,10 @@ export default function FilterBar({
                 <button
                     type="button"
                     onClick={() => togglePanel("stats")}
-                    className={`px-3 py-1 rounded ${
+                    className={`rounded px-3 py-1 ${
                         activePanel === "stats" ||
                         Object.keys(currentFilter.stats).length > 0
-                            ? "bg-red-700 text-white font-bold"
+                            ? "bg-red-700 font-bold text-white"
                             : "bg-slate-700 hover:bg-slate-600"
                     }`}
                 >
@@ -251,14 +311,14 @@ export default function FilterBar({
                 <button
                     type="button"
                     onClick={clearAllFilters}
-                    className="ml-auto px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 text-slate-300 border border-slate-600"
+                    className="ml-auto rounded border border-slate-600 bg-slate-900 px-2.5 py-1 text-slate-300 hover:bg-slate-700"
                 >
                     Reset
                 </button>
             </div>
 
             {activePanel && activePanel !== "stats" && (
-                <div className="mt-3 pt-3 border-t border-slate-700">
+                <div className="mt-3 border-t border-slate-700 pt-3">
                     <input
                         type="text"
                         value={optionSearch}
@@ -266,10 +326,10 @@ export default function FilterBar({
                             setOptionSearch(event.target.value)
                         }
                         placeholder={`Search ${activePanel}...`}
-                        className="mb-2 w-full max-w-xs px-2.5 py-1 rounded bg-slate-900 border border-slate-600 text-slate-100"
+                        className="mb-2 w-full max-w-xs rounded border border-slate-600 bg-slate-900 px-2.5 py-1 text-slate-100"
                     />
 
-                    <div className="max-h-48 overflow-y-auto flex flex-wrap gap-1.5">
+                    <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
                         {filteredList(options[activePanel]).map((entry) => {
                             const field =
                                 activePanel === "types"
@@ -296,9 +356,9 @@ export default function FilterBar({
                                             isLightType
                                                 ? "text-slate-900"
                                                 : "text-white"
-                                        } px-3 py-1.5 rounded-md border-2 transition-all capitalize ${
+                                        } rounded-md border-2 px-3 py-1.5 capitalize transition-all ${
                                             isSelected
-                                                ? "border-white ring-2 ring-white/50 font-bold scale-105"
+                                                ? "scale-105 border-white font-bold ring-2 ring-white/50"
                                                 : "border-transparent hover:border-white/60"
                                         }`}
                                     >
@@ -314,10 +374,10 @@ export default function FilterBar({
                                     onClick={() =>
                                         selectOption(field, entry)
                                     }
-                                    className={`px-2 py-1 rounded border ${
+                                    className={`rounded border px-2 py-1 ${
                                         isSelected
-                                            ? "bg-emerald-700 border-emerald-500 text-white font-semibold"
-                                            : "bg-slate-900 border-slate-700 hover:border-slate-500"
+                                            ? "border-emerald-500 bg-emerald-700 font-semibold text-white"
+                                            : "border-slate-700 bg-slate-900 hover:border-slate-500"
                                     }`}
                                 >
                                     {entry}
@@ -329,55 +389,115 @@ export default function FilterBar({
             )}
 
             {activePanel === "stats" && (
-                <div className="mt-3 pt-3 border-t border-slate-700 flex flex-wrap items-end gap-3">
-                    {STAT_FIELDS.map(({ key, label }) => (
-                        <div
-                            key={key}
-                            className="flex flex-col gap-1"
+                <div className="mt-3 border-t border-slate-700 pt-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {STAT_FIELDS.map(({ key, label }) => {
+                            const range = statDraft[key];
+                            const maxLimit = STAT_LIMITS[key];
+
+                            return (
+                                <div
+                                    key={key}
+                                    className="rounded-lg border border-slate-700 bg-slate-900/70 p-3"
+                                >
+                                    <div className="mb-3 flex items-center justify-between">
+                                        <span className="font-bold text-slate-100">
+                                            {label}
+                                        </span>
+
+                                        <span className="font-semibold text-sky-300">
+                                            {range.min} – {range.max}
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        <div>
+                                            <div className="mb-1 flex justify-between">
+                                                <label
+                                                    htmlFor={`min-${key}`}
+                                                    className="text-slate-400"
+                                                >
+                                                    Minimum
+                                                </label>
+
+                                                <span className="font-semibold text-emerald-400">
+                                                    {range.min}
+                                                </span>
+                                            </div>
+
+                                            <input
+                                                id={`min-${key}`}
+                                                type="range"
+                                                min={0}
+                                                max={range.max}
+                                                step={1}
+                                                value={range.min}
+                                                onChange={(event) =>
+                                                    updateStatRange(
+                                                        key,
+                                                        "min",
+                                                        Number(event.target.value)
+                                                    )
+                                                }
+                                                className="h-2 w-full cursor-pointer accent-emerald-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <div className="mb-1 flex justify-between">
+                                                <label
+                                                    htmlFor={`max-${key}`}
+                                                    className="text-slate-400"
+                                                >
+                                                    Maximum
+                                                </label>
+
+                                                <span className="font-semibold text-red-400">
+                                                    {range.max}
+                                                </span>
+                                            </div>
+
+                                            <input
+                                                id={`max-${key}`}
+                                                type="range"
+                                                min={range.min}
+                                                max={maxLimit}
+                                                step={1}
+                                                value={range.max}
+                                                onChange={(event) =>
+                                                    updateStatRange(
+                                                        key,
+                                                        "max",
+                                                        Number(event.target.value)
+                                                    )
+                                                }
+                                                className="h-2 w-full cursor-pointer accent-red-500"
+                                            />
+                                        </div>
+
+                                        <div className="flex justify-between text-[10px] text-slate-500">
+                                            <span>0</span>
+                                            <span>{maxLimit}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-slate-400">
+                            Adjust the minimum and maximum values for each stat.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={applyStats}
+                            className="rounded bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-600"
                         >
-                            <span className="font-semibold text-slate-300">
-                                {label}
-                            </span>
-
-                            <div className="flex items-center gap-1">
-                                <input
-                                    type="number"
-                                    min={0}
-                                    placeholder="min"
-                                    value={statDraft[`min${key}`] ?? ""}
-                                    onChange={(event) =>
-                                        setStatDraft((previous) => ({
-                                            ...previous,
-                                            [`min${key}`]: event.target.value,
-                                        }))
-                                    }
-                                    className="w-16 px-1.5 py-1 rounded bg-slate-900 border border-slate-600 text-slate-100"
-                                />
-
-                                <input
-                                    type="number"
-                                    min={0}
-                                    placeholder="max"
-                                    value={statDraft[`max${key}`] ?? ""}
-                                    onChange={(event) =>
-                                        setStatDraft((previous) => ({
-                                            ...previous,
-                                            [`max${key}`]: event.target.value,
-                                        }))
-                                    }
-                                    className="w-16 px-1.5 py-1 rounded bg-slate-900 border border-slate-600 text-slate-100"
-                                />
-                            </div>
-                        </div>
-                    ))}
-
-                    <button
-                        type="button"
-                        onClick={applyStats}
-                        className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 text-white font-semibold"
-                    >
-                        Apply stats
-                    </button>
+                            Apply stats
+                        </button>
+                    </div>
                 </div>
             )}
         </section>

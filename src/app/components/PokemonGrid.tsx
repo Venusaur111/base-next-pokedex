@@ -1,5 +1,7 @@
+
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PokemonListItem } from "@/types/pokemon";
@@ -116,7 +118,7 @@ export default function PokemonGrid({
                 ref={containerRef}
                 className={`${
                     selectedPokemon ? "hidden lg:block lg:w-1/2" : "w-full"
-                } h-[85vh] overflow-y-auto rounded-2xl bg-black/30 p-8 text-center shadow-2xl`}
+                } h-[85vh] overflow-y-auto rounded-2xl bg-black/30 p-8 text-center shadow-2xl scrollbar-none`}
             >
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
                     {pokemons.map((pokemon) => {
@@ -129,12 +131,34 @@ export default function PokemonGrid({
                                 type="button"
                                 aria-pressed={isSelected}
                                 onClick={() => handleTogglePokemon(identifier)}
-                                className={`cursor-pointer rounded border bg-white p-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:ring-2 hover:ring-amber-400 ${
+                                className={`group relative cursor-pointer rounded border bg-white p-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:ring-2 hover:ring-amber-400 ${
                                     isSelected
                                         ? "ring-2 ring-red-600"
                                         : "border-slate-200"
                                 }`}
                             >
+                                {/* Pokedex hover bubble */}
+                                <div
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute top-2 left-2 z-20 origin-left scale-75 opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover:scale-100 group-hover:opacity-100"
+                                >
+                                    <div className="flex h-10 w-10 items-center overflow-hidden rounded-full border border-sky-400 bg-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.5)] transition-[width,border-radius] delay-150 duration-300 ease-out group-hover:w-36 group-hover:rounded-xl">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+                                            <Image
+                                                src="/Pok%C3%A9dex%20r%C3%A9tro%20illumin%C3%A9%20en%20pixel%20art.png"
+                                                alt=""
+                                                width={30}
+                                                height={30}
+                                                className="object-contain"
+                                            />
+                                        </div>
+
+                                        <span className="whitespace-nowrap pr-3 text-xs font-semibold text-sky-300 opacity-0 transition-opacity delay-300 duration-200 group-hover:opacity-100">
+                                            Display more
+                                        </span>
+                                    </div>
+                                </div>
+
                                 <p className="text-lg font-bold text-slate-800">
                                     {pokemon.id}
                                 </p>
