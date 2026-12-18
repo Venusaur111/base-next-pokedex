@@ -3,6 +3,9 @@ export interface PokemonListItem {
     name: string;
     image: string;
     types: string[];
+    abilities: string[];
+    moves: string[];
+    stats: PokemonStats;
 }
 
 export interface PokemonPageResult {
