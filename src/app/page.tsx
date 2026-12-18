@@ -2,10 +2,8 @@ import { Suspense } from "react";
 import Navbar, { GenerationOption, NavbarProps } from "@/app/components/Navbar";
 import PokemonGrid, { PokemonGridProps } from "@/app/components/PokemonGrid";
 import ErrorBanner, { ErrorBannerProps } from "@/app/components/ErrorBanner";
-import SortBar, { SortBarProps } from "@/app/components/SortBar";
 import { getPokemonsByLimit } from "@/services/pokemonService";
 import { getErrorCatalog } from "@/services/errorService";
-import { resolveSortConfig, sortPokemons } from "@/services/sortService";
 
 const DEFAULT_LIMIT = 9;
 const DEFAULT_OFFSET = 0;
@@ -27,8 +25,6 @@ interface HomePageProps {
         q?: string;
         limit?: string;
         offset?: string;
-        sort?: string;
-        order?: string;
     }>;
 }
 
@@ -43,10 +39,7 @@ async function HomeContent({ searchParams }: HomePageProps) {
     const errorCatalog = await getErrorCatalog();
 
     let errorMessage: string | null = null;
-    let result = {
-        pokemons: [] as Awaited<ReturnType<typeof getPokemonsByLimit>>["pokemons"],
-        nextUrl: null as string | null,
-    };
+    let result = { pokemons: [] as Awaited<ReturnType<typeof getPokemonsByLimit>>["pokemons"], nextUrl: null as string | null };
 
     try {
         result = await getPokemonsByLimit(limit, offset);
@@ -69,9 +62,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
         return searchableString.includes(searchQuery.toLowerCase());
     });
 
-    const sortConfig = resolveSortConfig(params.sort, params.order);
-    const sortedPokemons = sortPokemons(filteredPokemons, sortConfig);
-
     const loadMoreHref =
         !searchQuery && result.nextUrl
             ? `/?limit=${limit + DEFAULT_LIMIT}&offset=${offset}`
@@ -86,16 +76,8 @@ async function HomeContent({ searchParams }: HomePageProps) {
         message: errorMessage,
     };
 
-    const propsForSortBar: SortBarProps = {
-        currentSort: sortConfig.field,
-        currentOrder: sortConfig.order,
-        searchQuery,
-        limit,
-        offset,
-    };
-
     const propsForPokemonGrid: PokemonGridProps = {
-        pokemons: sortedPokemons,
+        pokemons: filteredPokemons,
         emptySearchMessage: errorCatalog.emptySearch,
         loadMoreHref,
     };
@@ -106,7 +88,6 @@ async function HomeContent({ searchParams }: HomePageProps) {
 
             <div className="flex flex-col items-center w-full">
                 <ErrorBanner {...propsForErrorBanner} />
-                <SortBar {...propsForSortBar} />
                 <PokemonGrid {...propsForPokemonGrid} />
             </div>
         </div>
