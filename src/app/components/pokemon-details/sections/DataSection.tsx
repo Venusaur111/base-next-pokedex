@@ -11,7 +11,7 @@ export default function DataSection({ data }: DataSectionProps) {
                 Data
             </h3>
 
-            <table className="w-full border-collapse overflow-hidden rounded bg-slate-800/60">
+            <table className="w-full border-collapse overflow-hidden scrollbar-none rounded bg-slate-800/60">
                 <tbody>
                 <tr>
                     <td className="p-2 text-slate-400">Size</td>
