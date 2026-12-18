@@ -1,5 +1,3 @@
-"use client";
-
 export interface ErrorBannerProps {
     message: string | null;
 }

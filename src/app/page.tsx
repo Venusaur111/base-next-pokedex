@@ -1,27 +1,11 @@
-"use client";
-
-import { useState, useEffect, useCallback } from "react";
 import Navbar, { GenerationOption, NavbarProps } from "@/app/components/Navbar";
 import PokemonGrid, { PokemonGridProps } from "@/app/components/PokemonGrid";
 import ErrorBanner, { ErrorBannerProps } from "@/app/components/ErrorBanner";
-import {
-    getPokemonFromPokeAPI,
-    getPokemonsByLimit,
-    INITIAL_POKEMON_URL,
-} from "@/services/pokemonService";
-import { PokemonListItem } from "@/types/pokemon";
+import { getPokemonsByLimit } from "@/services/pokemonService";
+import { getErrorCatalog } from "@/services/errorService";
 
-interface ErrorCatalog {
-    fetchFailed: string;
-    generationFailed: string;
-    emptySearch: string;
-}
-
-const DEFAULT_ERRORS: ErrorCatalog = {
-    fetchFailed: "Unable to load Pokemon data from PokeAPI.",
-    generationFailed: "Unable to load the selected generation.",
-    emptySearch: "No Pokemon matches your search.",
-};
+const DEFAULT_LIMIT = 9;
+const DEFAULT_OFFSET = 0;
 
 const GENERATIONS: GenerationOption[] = [
     { name: "GEN 1", limit: 151, offset: 0 },
@@ -35,100 +19,45 @@ const GENERATIONS: GenerationOption[] = [
     { name: "GEN 9", limit: 120, offset: 905 },
 ];
 
-export default function HomePage() {
-    const [pokemons, setPokemons] = useState<PokemonListItem[]>([]);
-    const [nextUrl, setNextUrl] = useState<string | null>(INITIAL_POKEMON_URL);
-    const [loading, setLoading] = useState<boolean>(false);
-    const [searchQuery, setSearchQuery] = useState<string>("");
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const [errorCatalog, setErrorCatalog] = useState<ErrorCatalog>(DEFAULT_ERRORS);
+interface HomePageProps {
+    searchParams: Promise<{
+        q?: string;
+        limit?: string;
+        offset?: string;
+    }>;
+}
 
-    const fetchPage = useCallback(
-        async (url: string, fallbackError: string, append: boolean) => {
-            setLoading(true);
-            setErrorMessage(null);
+export default async function HomePage({ searchParams }: HomePageProps) {
+    const params = await searchParams;
+    const searchQuery = params.q?.trim() ?? "";
+    const isGenerationView = params.limit !== undefined || params.offset !== undefined;
+    const limit = Number(params.limit) || DEFAULT_LIMIT;
+    const offset = Number(params.offset) || DEFAULT_OFFSET;
 
-            try {
-                const result = await getPokemonFromPokeAPI(url);
-                if (result.pokemons.length === 0 && !result.nextUrl) {
-                    setErrorMessage(fallbackError);
-                }
+    const errorCatalog = await getErrorCatalog();
+    const result = await getPokemonsByLimit(limit, offset);
 
-                setPokemons((prevPokemons) => {
-                    if (!append) {
-                        return result.pokemons;
-                    }
-                    const existingIds = new Set(prevPokemons.map((p) => p.id));
-                    const uniqueNewPokemons = result.pokemons.filter(
-                        (p) => !existingIds.has(p.id)
-                    );
-                    return [...prevPokemons, ...uniqueNewPokemons];
-                });
-                setNextUrl(append ? result.nextUrl : null);
-            } catch {
-                setErrorMessage(fallbackError);
-            } finally {
-                setLoading(false);
-            }
-        },
-        []
-    );
+    const errorMessage =
+        result.pokemons.length === 0
+            ? isGenerationView
+                ? errorCatalog.generationFailed
+                : errorCatalog.fetchFailed
+            : null;
 
-    useEffect(() => {
-        let active = true;
-
-        // Load error catalog and initial page asynchronously outside sync effect body
-        const init = async () => {
-            let catalog = DEFAULT_ERRORS;
-            try {
-                const response = await fetch("/errors.json");
-                if (response.ok) {
-                    const data = (await response.json()) as Partial<ErrorCatalog>;
-                    catalog = { ...DEFAULT_ERRORS, ...data };
-                    if (active) {
-                        setErrorCatalog(catalog);
-                    }
-                }
-            } catch {
-                // Keep default fallback catalog
-            }
-
-            if (active) {
-                await fetchPage(INITIAL_POKEMON_URL, catalog.fetchFailed, true);
-            }
-        };
-
-        void init();
-
-        return () => {
-            active = false;
-        };
-    }, [fetchPage]);
-
-    const loadMorePokemons = useCallback(async () => {
-        if (!nextUrl || loading) return;
-        await fetchPage(nextUrl, errorCatalog.fetchFailed, true);
-    }, [nextUrl, loading, fetchPage, errorCatalog.fetchFailed]);
-
-    const handleSelectGeneration = async (limit: number, offset: number) => {
-        setSearchQuery("");
-        setPokemons([]);
-        const url = `https://pokeapi.co/api/v2/pokemon?limit=${limit}&offset=${offset}`;
-        await fetchPage(url, errorCatalog.generationFailed, false);
-        void getPokemonsByLimit;
-    };
-
-    const filteredPokemons = pokemons.filter((pokemon) => {
+    const filteredPokemons = result.pokemons.filter((pokemon) => {
         const searchableString =
             `${pokemon.id} ${pokemon.name} ${pokemon.types.join(" ")}`.toLowerCase();
         return searchableString.includes(searchQuery.toLowerCase());
     });
 
+    const loadMoreHref =
+        !searchQuery && result.nextUrl
+            ? `/?limit=${limit + DEFAULT_LIMIT}&offset=${offset}`
+            : null;
+
     const propsForNavbar: NavbarProps = {
         searchQuery,
         generations: GENERATIONS,
-        onSearchChange: setSearchQuery,
-        onSelectGeneration: handleSelectGeneration,
     };
 
     const propsForErrorBanner: ErrorBannerProps = {
@@ -137,13 +66,8 @@ export default function HomePage() {
 
     const propsForPokemonGrid: PokemonGridProps = {
         pokemons: filteredPokemons,
-        loading,
-        hasNextUrl: Boolean(nextUrl),
-        searchQuery,
         emptySearchMessage: errorCatalog.emptySearch,
-        onLoadMore: () => {
-            void loadMorePokemons();
-        },
+        loadMoreHref,
     };
 
     return (
